@@ -23,6 +23,7 @@ spec:
         app.kubernetes.io/instance: nextcloud
         app.kubernetes.io/component: app
       annotations:
+        homelab-runtime-config-hash: 55e4a5d6fb66526dd638a7f05ba6a2ea87c186b0a4e390f4a474bed9c4ceb2e9
         nextcloud-config-hash: 2c620d6eac4314c9a69fdfb299af32077aa552fd06db46dbb6c56d93803f75f6
         php-config-hash: 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a
         hooks-hash: 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a
@@ -70,6 +71,17 @@ spec:
               value: "127.0.0.1,10.42.0.0/16,10.43.0.0/16"
             - name: NEXTCLOUD_DATA_DIR
               value: "/var/www/html/data"
+            - name: APACHE_DISABLE_REWRITE_IP
+              value: "1"
+            # Trust the private Calico pod network, including rescheduled ingress controllers.
+            - name: TRUSTED_PROXIES
+              value: "172.16.0.0/16"
+            - name: FORWARDED_FOR_HEADERS
+              value: "HTTP_X_FORWARDED_FOR"
+            - name: OVERWRITEPROTOCOL
+              value: "https"
+            - name: OVERWRITECLIURL
+              value: "https://nextcloud.calfolguera.freemyip.com"
 
           resources:
             {}
@@ -95,6 +107,18 @@ spec:
             - name: nextcloud-main
               mountPath: /var/www/html/themes
               subPath: themes
+            - name: nextcloud-runtime-config
+              mountPath: /var/www/html/config/zz-homelab.config.php
+              subPath: zz-homelab.config.php
+              readOnly: true
+            - name: nextcloud-runtime-config
+              mountPath: /usr/local/etc/php/conf.d/zz-homelab.ini
+              subPath: zz-homelab.ini
+              readOnly: true
+            - name: nextcloud-runtime-config
+              mountPath: /etc/apache2/conf-enabled/zz-nextcloud-hsts.conf
+              subPath: zz-nextcloud-hsts.conf
+              readOnly: true
           ports:
             - name: http
               containerPort: 80
@@ -123,7 +147,96 @@ spec:
 #            timeoutSeconds: 5
 #            successThreshold: 1
 #            failureThreshold: 3
+        # Official image includes the www-data crontab, but Apache does not start crond.
+        - name: nextcloud-cron
+          image: docker.io/library/nextcloud:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/cron.sh"]
+          env:
+            - name: POSTGRES_HOST
+              value: "postgres.postgres.svc.calfolguera.com"
+            - name: POSTGRES_DB
+              value: "nextcloud"
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: nextcloud-postgres-secret
+                  key: username
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: nextcloud-postgres-secret
+                  key: password
+            - name: DATABASE_URL
+              value: "postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST)/$(POSTGRES_DB)"
+            - name: REDIS_HOST
+              value: "redis.redis.svc.calfolguera.com"
+            - name: REDIS_HOST_PORT
+              value: "6379"
+            - name: REDIS_URL
+              value: "redis://:$(REDIS_HOST_PASSWORD)@$(REDIS_HOST):$(REDIS_HOST_PORT)"
+            - name: NEXTCLOUD_ADMIN_USER
+              valueFrom:
+                secretKeyRef:
+                  name: nextcloud-secret
+                  key: nextcloud-username
+            - name: NEXTCLOUD_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: nextcloud-secret
+                  key: nextcloud-password
+            - name: NEXTCLOUD_TRUSTED_DOMAINS
+              value: nextcloud.calfolguera.freemyip.com nextcloud.nextcloud.svc.calfolguera.com
+            - name: OPENMETRICS_ALLOWED_CLIENTS
+              value: "127.0.0.1,10.42.0.0/16,10.43.0.0/16"
+            - name: NEXTCLOUD_DATA_DIR
+              value: "/var/www/html/data"
+            - name: APACHE_DISABLE_REWRITE_IP
+              value: "1"
+            # Trust the private Calico pod network, including rescheduled ingress controllers.
+            - name: TRUSTED_PROXIES
+              value: "172.16.0.0/16"
+            - name: FORWARDED_FOR_HEADERS
+              value: "HTTP_X_FORWARDED_FOR"
+            - name: OVERWRITEPROTOCOL
+              value: "https"
+            - name: OVERWRITECLIURL
+              value: "https://nextcloud.calfolguera.freemyip.com"
+
+          volumeMounts:
+            - name: nextcloud-main
+              mountPath: /var/www/
+              subPath: root
+            - name: nextcloud-main
+              mountPath: /var/www/html
+              subPath: html
+            - name: nextcloud-main
+              mountPath: /var/www/html/data
+              subPath: data
+            - name: nextcloud-main
+              mountPath: /var/www/html/config
+              subPath: config
+            - name: nextcloud-main
+              mountPath: /var/www/html/custom_apps
+              subPath: custom_apps
+            - name: nextcloud-main
+              mountPath: /var/www/tmp
+              subPath: tmp
+            - name: nextcloud-main
+              mountPath: /var/www/html/themes
+              subPath: themes
+            - name: nextcloud-runtime-config
+              mountPath: /var/www/html/config/zz-homelab.config.php
+              subPath: zz-homelab.config.php
+              readOnly: true
+            - name: nextcloud-runtime-config
+              mountPath: /usr/local/etc/php/conf.d/zz-homelab.ini
+              subPath: zz-homelab.ini
+              readOnly: true
       volumes:
+        - name: nextcloud-runtime-config
+          configMap:
+            name: nextcloud-runtime-config
         - name: nextcloud-main
           persistentVolumeClaim:
             claimName: nextcloud-pvc

@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nextcloud-runtime-config
+  namespace: nextcloud
+data:
+  zz-homelab.config.php: |
+    <?php
+    $CONFIG = [
+      'maintenance_window_start' => 1,
+      'default_phone_region' => 'ES',
+      // Stable identifier for this single PHP server; allocate unique IDs before scaling.
+      'serverid' => 0,
+    ];
+  zz-homelab.ini: |
+    apc.shm_size=128M
+    apc.enable_cli=1
+  zz-nextcloud-hsts.conf: |
+    # Scoped to this application's Apache; public HTTPS terminates at ingress-nginx.
+    # Browsers ignore HSTS on HTTP. Avoid changing the shared controller's policy.
+    Header always set Strict-Transport-Security "max-age=15552000"
