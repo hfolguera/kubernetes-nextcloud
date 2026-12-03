@@ -193,6 +193,18 @@ kubectl -n nextcloud exec deployment/nextcloud -c nextcloud -- \
 
 HTTP should redirect to HTTPS. HTTPS should include the HSTS header and should not redirect to an HTTP login URL.
 
+## OpenID SSO Integration
+To enable integration with Authentik execute the following steps:
+- As nextcloud admin, install the OpenID Connect user backend app
+- In settings, add a new provider under OpenID Connect
+    - Add the ClientID and Secret for Authentik application
+    - Add the discovery endpoint for your Authentik's instance
+    - Scope: emai profile openid
+    - User ID mapping: preferred_username
+    - Display name mapping: name
+    - Email mapping: email
+    - Disable Use unique user ID
+
 ## Upgrade
 
 Review the target release requirements and app compatibility, and take a database and storage backup before upgrading. Update to the latest patch of the current major version before moving to the next major version. Do not skip major versions. See the [Nextcloud upgrade guide](https://docs.nextcloud.com/server/stable/admin_manual/maintenance/upgrade.html).
